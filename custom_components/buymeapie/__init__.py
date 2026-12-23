@@ -23,7 +23,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [Platform.TODO]
 
-CARD_VERSION = "2.0.0"
+CARD_VERSION = "2.1.0"
 CARD_URL = f"/api/{DOMAIN}/buymeapie-card.js"
 CARD_PATH = Path(__file__).parent / "buymeapie-card.js"
 
@@ -87,13 +87,16 @@ async def _register_lovelace_resource(hass: HomeAssistant, url: str) -> None:
             _LOGGER.info("Registered Lovelace resource: %s", url)
 
     except Exception:
-        _LOGGER.debug("Lovelace resource registration failed, falling back", exc_info=True)
+        _LOGGER.debug(
+            "Lovelace resource registration failed, falling back", exc_info=True
+        )
         _fallback_extra_js(hass, url)
 
 
 def _fallback_extra_js(hass: HomeAssistant, url: str) -> None:
     """Fallback: use add_extra_js_url if Lovelace resource registration fails."""
     from homeassistant.components.frontend import add_extra_js_url
+
     add_extra_js_url(hass, url)
 
 

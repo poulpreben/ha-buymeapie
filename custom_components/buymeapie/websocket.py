@@ -7,13 +7,12 @@ from typing import TYPE_CHECKING, Any
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN
 
 if TYPE_CHECKING:
-    from .coordinator import BuyMeAPieCoordinator
+    from .coordinator import BuyMeAPieConfigEntry, BuyMeAPieCoordinator
 
 
 def async_register_commands(hass: HomeAssistant) -> None:
@@ -22,19 +21,15 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, handle_categories)
 
 
-def _get_coordinator(
-    hass: HomeAssistant, entry_id: str
-) -> BuyMeAPieCoordinator | None:
+def _get_coordinator(hass: HomeAssistant, entry_id: str) -> BuyMeAPieCoordinator | None:
     """Resolve a loaded coordinator by entry_id, or the first loaded one."""
-    if entry_id:
-        entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.state is not ConfigEntryState.LOADED:
-            return None
-        return entry.runtime_data
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.state is ConfigEntryState.LOADED:
-            return entry.runtime_data
-    return None
+    entries: list[BuyMeAPieConfigEntry] = hass.config_entries.async_loaded_entries(
+        DOMAIN
+    )
+    return next(
+        (e.runtime_data for e in entries if not entry_id or e.entry_id == entry_id),
+        None,
+    )
 
 
 @websocket_api.websocket_command(
@@ -61,9 +56,7 @@ def handle_autocomplete(
         connection.send_result(msg["id"], [])
         return
 
-    unique_items: dict[str, dict[str, Any]] = coordinator.data.get(
-        "unique_items", {}
-    )
+    unique_items: dict[str, dict[str, Any]] = coordinator.data.unique_items
 
     if not query:
         # Return most-used items when no query
@@ -118,11 +111,7 @@ def handle_categories(
         connection.send_result(msg["id"], {})
         return
 
-    unique_items: dict[str, dict[str, Any]] = coordinator.data.get(
-        "unique_items", {}
-    )
+    unique_items: dict[str, dict[str, Any]] = coordinator.data.unique_items
     # Return lowercase title -> group_id map
-    result = {
-        key: item.get("group_id", 0) for key, item in unique_items.items()
-    }
+    result = {key: item.get("group_id", 0) for key, item in unique_items.items()}
     connection.send_result(msg["id"], result)
