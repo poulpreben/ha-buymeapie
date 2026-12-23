@@ -34,6 +34,8 @@ Fixes typing in the card and follows all applicable rules of the Home Assistant 
 
 - **Breaking (internal):** `coordinator.data` is now a `BuyMeAPieData` object instead of a dictionary.
 - The manifest no longer names a quality scale tier, as Home Assistant has no tiers for custom integrations.
+- Installation instructions and links point to the Home Assistant Marketplace, which replaces HACS from Home Assistant 2026.11. HACS keeps working on older versions.
+- The manifest lists the category and connectivity shown in the Marketplace.
 
 ## [2.0.0] - 2026-04-16
 

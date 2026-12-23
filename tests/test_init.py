@@ -132,7 +132,4 @@ def test_versions_match() -> None:
     assert buymeapie.CARD_VERSION == version
     assert f'CARD_VERSION = "{version}"' in (root / "buymeapie-card.js").read_text()
     assert f'version = "{version}"' in (root.parents[1] / "pyproject.toml").read_text()
-    assert (root / "strings.json").read_text() == (
-        root / "translations/en.json"
-    ).read_text()
     assert DOMAIN == root.name

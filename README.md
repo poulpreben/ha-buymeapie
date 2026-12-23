@@ -1,8 +1,5 @@
 # Buy Me a Pie for Home Assistant
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
-[![](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=buymeapie)
-
 A Home Assistant custom integration for the [Buy Me a Pie](https://buymeapie.com) shopping list service. Syncs your shopping lists as todo entities with a custom Lovelace card featuring autocomplete from your item history.
 
 ## Features
@@ -16,36 +13,38 @@ A Home Assistant custom integration for the [Buy Me a Pie](https://buymeapie.com
 - Supports **light mode, dark mode**, and custom theme colors
 - Optional **custom API endpoint** for self-hosted or mock servers
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### HACS (recommended)
+### Marketplace (recommended)
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=poulpreben&repository=ha-buymeapie&category=integration)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=poulpreben&repository=ha-buymeapie&category=integration)
 
-Or manually:
+1. Select the button above to open this repository in **Settings** > **Marketplace**
+2. Confirm adding it as a custom repository, if asked
+3. Select **Install**
 
-1. Open HACS in Home Assistant
-2. Go to **Integrations** > **Custom repositories**
-3. Add this repository URL and select **Integration** as the category
-4. Click **Download**
-5. Restart Home Assistant
+The Marketplace is built into Home Assistant 2026.11 and newer. On older versions, add this repository to HACS as a custom repository of type **Integration**.
 
 ### Manual
 
 1. Copy `custom_components/buymeapie/` to your Home Assistant `config/custom_components/` directory
 2. Restart Home Assistant
 
+<!-- ha-marketplace:exclude-end -->
 ## Removal
 
 1. Go to **Settings** > **Devices & Services**
 2. Click the **Buy Me a Pie** integration card
 3. Click the three-dot menu on the account entry and choose **Delete**
-4. (HACS) Open HACS > **Integrations** > **Buy Me a Pie** > three-dot menu > **Remove**
+4. (Marketplace) Open **Settings** > **Marketplace** > **Buy Me a Pie** and uninstall it
 5. (Manual) Delete `custom_components/buymeapie/` from your `config/` directory
 6. Remove any `custom:buymeapie-card` entries from your dashboards
 7. Restart Home Assistant
 
 ## Configuration
+
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=buymeapie)
 
 1. Go to **Settings** > **Devices & Services** > **Add Integration**
 2. Search for **Buy Me a Pie**

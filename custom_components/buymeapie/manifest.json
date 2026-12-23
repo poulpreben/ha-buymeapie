@@ -1,8 +1,10 @@
 {
   "domain": "buymeapie",
   "name": "Buy Me a Pie",
+  "categories": ["productivity_information.shopping_groceries"],
   "codeowners": ["@poulpreben"],
   "config_flow": true,
+  "connectivity": ["cloud"],
   "dependencies": ["http", "lovelace"],
   "documentation": "https://github.com/poulpreben/ha-buymeapie/blob/main/README.md",
   "integration_type": "service",
