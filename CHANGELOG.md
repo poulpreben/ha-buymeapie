@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Fixes typing in the card and follows all applicable rules of the Home Assistant [Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). `quality_scale.yaml` lists the status of each rule.
+## [2.1.0] - 2026-12-23
+
+Fixes typing in the card, moves to the Home Assistant Marketplace, and follows all applicable rules of the Home Assistant [Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). `quality_scale.yaml` lists the status of each rule.
 
 ### Fixed
 
@@ -60,5 +62,6 @@ First release targeting the Home Assistant [Integration Quality Scale](https://d
 
 - Config-flow exception handling: the previous `except (aiohttp.ClientError, Exception)` tuple silently degraded every unexpected error into `cannot_connect`. Connection errors now map to `cannot_connect`; truly unexpected errors map to `unknown` and are logged via `_LOGGER.exception`.
 
-[Unreleased]: https://github.com/poulpreben/ha-buymeapie/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/poulpreben/ha-buymeapie/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/poulpreben/ha-buymeapie/releases/tag/v2.1.0
 [2.0.0]: https://github.com/poulpreben/ha-buymeapie/releases/tag/v2.0.0

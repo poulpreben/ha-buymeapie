@@ -23,7 +23,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [Platform.TODO]
 
-CARD_VERSION = "2.0.0"
+CARD_VERSION = "2.1.0"
 CARD_URL = f"/api/{DOMAIN}/buymeapie-card.js"
 CARD_PATH = Path(__file__).parent / "buymeapie-card.js"
 

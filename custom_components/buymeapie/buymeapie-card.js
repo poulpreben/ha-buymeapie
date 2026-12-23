@@ -1,4 +1,4 @@
-const CARD_VERSION = "2.0.0";
+const CARD_VERSION = "2.1.0";
 
 // How long a saved item may take to show up in the entity before we stop
 // showing it optimistically. HA debounces coordinator refreshes by 10 s.
