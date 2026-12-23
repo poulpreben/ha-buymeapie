@@ -7,12 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Fixes typing in the card and follows all applicable rules of the Home Assistant [Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). `quality_scale.yaml` lists the status of each rule.
+
 ### Fixed
 
 - Card: typing is no longer interrupted when an earlier entry finishes saving. The input keeps its text, focus and caret position while the list refreshes.
 - Card: entries that are still being saved stay in the list when an earlier entry completes, instead of disappearing until the next refresh.
 - Card: an entry that fails to save is removed from the list.
 - Card: suggestions no longer pop up after an entry was submitted.
+- When the items of a list can't be fetched, the list becomes unavailable instead of looking empty.
+- A PIN rejected while fetching items or the autocomplete dictionary now asks you to sign in again; it used to be ignored.
+- Timeouts and invalid responses are handled like other connection errors. Requests time out after 30 seconds.
+
+### Added
+
+- Sign in again from the UI when Buy Me a Pie rejects your PIN.
+- Reconfigure flow to change the PIN or API URL.
+- Lists created or deleted in the app are added to and removed from Home Assistant without a reload.
+- Diagnostics download without credentials, list names or items.
+- Clear, translatable error messages when adding, updating or deleting an item fails.
+- Descriptions for all fields in the setup form. The PIN is now masked.
+- Tests for the whole integration and for typing in the card, and strict type checking, all run in CI.
+- README sections on use cases, data updates, limitations and troubleshooting.
+
+### Changed
+
+- **Breaking (internal):** `coordinator.data` is now a `BuyMeAPieData` object instead of a dictionary.
+- The manifest no longer names a quality scale tier, as Home Assistant has no tiers for custom integrations.
 
 ## [2.0.0] - 2026-04-16
 

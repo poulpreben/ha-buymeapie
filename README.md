@@ -49,8 +49,75 @@ Or manually:
 
 1. Go to **Settings** > **Devices & Services** > **Add Integration**
 2. Search for **Buy Me a Pie**
-3. Enter your Buy Me a Pie **login** and **PIN** (4-digit)
-4. Optionally set a custom API URL (for self-hosted mock servers)
+3. Fill in the form:
+
+| Field | Description |
+|---|---|
+| Login | The login you use in the Buy Me a Pie app. |
+| PIN | The 4-digit PIN you use in the app. |
+| API URL (advanced) | Leave as is, unless you run a self-hosted or mock server. |
+
+Repeat this for each account you want to add. To change the PIN or API URL later, choose **Reconfigure** in the account's three-dot menu. If Buy Me a Pie rejects your PIN, Home Assistant asks you to sign in again.
+
+## What you get
+
+Each account becomes a service with one to-do entity per shopping list. Lists you create or delete in the app appear in and disappear from Home Assistant by themselves. Items can be added, renamed, checked off, given an amount (the to-do description) and deleted. New items reuse the category they had last time.
+
+### Data updates
+
+The account is polled every 30 seconds. Changes made in Home Assistant are sent right away, followed by a refresh.
+
+### Example: get the list when you arrive at the shop
+
+```yaml
+triggers:
+  - trigger: zone
+    entity_id: person.anna
+    zone: zone.supermarket
+    event: enter
+actions:
+  - action: todo.get_items
+    target:
+      entity_id: todo.shopping_list
+    data:
+      status: needs_action
+    response_variable: list
+  - action: notify.mobile_app_phone
+    data:
+      title: Shopping list
+      message: "{{ list['todo.shopping_list']['items'] | map(attribute='summary') | join(', ') }}"
+```
+
+### Example: restock automatically
+
+```yaml
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.dishwasher_tablets
+    below: 5
+actions:
+  - action: todo.add_item
+    target:
+      entity_id: todo.shopping_list
+    data:
+      item: Dishwasher tablets
+      description: 1 pk
+```
+
+### Known limitations
+
+- The Buy Me a Pie API is unofficial and may change without notice.
+- Changes made in the app take up to 30 seconds to show up.
+- Items can't be reordered or given a due date, as Buy Me a Pie supports neither.
+- With several accounts, the card's autocomplete and category colors come from the first account.
+- A list renamed in the app keeps its old name until the integration is reloaded.
+
+### Troubleshooting
+
+- **The lists are unavailable:** Home Assistant can't reach Buy Me a Pie. The reason is in **Settings** > **System** > **Logs**, and the lists recover by themselves.
+- **"Invalid login or PIN":** check that you can sign in to the app with the same login and PIN.
+- **The card is missing or outdated after an update:** restart Home Assistant and reload the page without cache.
+- **Reporting an issue:** attach the file from **Download diagnostics** in the account's three-dot menu. It holds no credentials, list names or items.
 
 ## Lovelace Card
 
@@ -70,7 +137,8 @@ show_completed: true
 - **Autocomplete** - type to search your item history with category color dots and usage counts
 - **Quantity support** - type `Mælk 2 l` or `Bread: 1 loaf` to set amounts
 - **Multi-add** - type `Milk, Eggs, Bread` to add three items at once
-- **Click to toggle** - click any item to check/uncheck it
+- **Click to toggle** - click the checkbox to check/uncheck an item
+- **Fast entry** - keep typing while earlier items are still being saved
 - **Hover to delete** - hover over an item to reveal the delete button
 
 ## Development
@@ -104,8 +172,18 @@ The mock API server (`mock_server/`) implements the full Buy Me a Pie API with:
 ### Running tests
 
 ```bash
+# Integration: tests with coverage, types and linting
+uv run pytest
+uv run mypy
+uv run ruff check custom_components tests
+
+# Card, without Home Assistant
+npm install --no-save @playwright/test
 npx playwright install chromium
-npx playwright test --config tests/e2e/playwright.config.js
+npx playwright test --config tests/e2e/playwright.config.js typing
+
+# Card, against the podman setup above
+npx playwright test --config tests/e2e/playwright.config.js buymeapie-card
 ```
 
 ## API

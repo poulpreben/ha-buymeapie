@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import timedelta
 import logging
 from typing import Any
@@ -19,7 +20,23 @@ _LOGGER = logging.getLogger(__name__)
 type BuyMeAPieConfigEntry = ConfigEntry[BuyMeAPieCoordinator]
 
 
-class BuyMeAPieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+@dataclass
+class ShoppingList:
+    """A shopping list and its items, newest first."""
+
+    name: str
+    items: list[dict[str, Any]]
+
+
+@dataclass
+class BuyMeAPieData:
+    """Everything fetched from one account."""
+
+    lists: dict[str, ShoppingList]
+    unique_items: dict[str, dict[str, Any]]  # lowercase title -> dictionary entry
+
+
+class BuyMeAPieCoordinator(DataUpdateCoordinator[BuyMeAPieData]):
     """Coordinator to fetch Buy Me a Pie lists and items."""
 
     config_entry: BuyMeAPieConfigEntry
@@ -40,55 +57,46 @@ class BuyMeAPieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.api = api
 
-    async def _async_update_data(self) -> dict[str, Any]:
+    async def _async_update_data(self) -> BuyMeAPieData:
         """Fetch all lists and their items from the API."""
         try:
-            lists = await self.api.get_lists()
-        except BuyMeAPieAuthError as err:
-            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
-        except BuyMeAPieApiError as err:
-            raise UpdateFailed(f"Error fetching lists: {err}") from err
-
-        try:
             unique_items = await self.api.get_unique_items()
+            lists = {
+                info["id"]: ShoppingList(
+                    name=info["name"],
+                    items=sorted(
+                        (
+                            item
+                            for item in await self.api.get_items(info["id"])
+                            if not item.get("deleted", False)
+                        ),
+                        key=lambda item: item.get("updated_at", 0),
+                        reverse=True,
+                    ),
+                )
+                for info in await self.api.get_lists()
+            }
+        except BuyMeAPieAuthError as err:
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="invalid_auth"
+            ) from err
         except BuyMeAPieApiError as err:
-            _LOGGER.warning("Error fetching unique items: %s", err)
-            unique_items = []
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
 
-        # Build lookup: title -> unique item data (case-insensitive)
-        # Keep the entry with the highest use_count for each key
-        # (the API may have duplicates like "Agurk" and "agurk")
+        # The API may have duplicates like "Agurk" and "agurk"; keep the most used
         unique_lookup: dict[str, dict[str, Any]] = {}
         for item in unique_items:
             if item.get("deleted", False):
                 continue
             key = item["title"].lower()
             existing = unique_lookup.get(key)
-            if existing is None or item.get("use_count", 0) > existing.get("use_count", 0):
+            if existing is None or item.get("use_count", 0) > existing.get(
+                "use_count", 0
+            ):
                 unique_lookup[key] = item
 
-        data: dict[str, Any] = {"lists": {}, "unique_items": unique_lookup}
-
-        for shopping_list in lists:
-            list_id = shopping_list["id"]
-            try:
-                items = await self.api.get_items(list_id)
-            except BuyMeAPieApiError as err:
-                _LOGGER.warning(
-                    "Error fetching items for list %s: %s", list_id, err
-                )
-                items = []
-
-            # Filter out soft-deleted items, sort by updated_at descending
-            active_items = sorted(
-                (item for item in items if not item.get("deleted", False)),
-                key=lambda x: x.get("updated_at", 0),
-                reverse=True,
-            )
-
-            data["lists"][list_id] = {
-                "info": shopping_list,
-                "items": active_items,
-            }
-
-        return data
+        return BuyMeAPieData(lists=lists, unique_items=unique_lookup)

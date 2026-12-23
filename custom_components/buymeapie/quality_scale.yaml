@@ -1,0 +1,92 @@
+# https://developers.home-assistant.io/docs/core/integration-quality-scale/
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: The integration has no actions of its own; it uses the standard to-do actions.
+  appropriate-polling: done
+  brands: done
+  common-modules: done
+  config-flow-test-coverage: done
+  config-flow: done
+  dependency-transparency:
+    status: exempt
+    comment: No external dependencies.
+  docs-actions:
+    status: exempt
+    comment: The integration has no actions of its own; it uses the standard to-do actions.
+  docs-triggers:
+    status: exempt
+    comment: No triggers are provided.
+  docs-conditions:
+    status: exempt
+    comment: No conditions are provided.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  entity-event-setup:
+    status: exempt
+    comment: The API is polled; there are no events to subscribe to.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: exempt
+    comment: There is no options flow.
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow: done
+  test-coverage: done
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery-update-info:
+    status: exempt
+    comment: Cloud service, nothing to discover.
+  discovery:
+    status: exempt
+    comment: Cloud service, nothing to discover.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices:
+    status: exempt
+    comment: Cloud service without physical devices.
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices: done
+  entity-category:
+    status: exempt
+    comment: The to-do lists are the primary entities.
+  entity-device-class:
+    status: exempt
+    comment: To-do entities have no device classes.
+  entity-disabled-by-default:
+    status: exempt
+    comment: No noisy or rarely used entities.
+  entity-translations:
+    status: exempt
+    comment: Entities are named after the lists in the account.
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues:
+    status: exempt
+    comment: Nothing needs manual repair except signing in, which has its own flow.
+  stale-devices: done
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: No external dependencies; the built-in client is async.
+  inject-websession: done
+  strict-typing: done
