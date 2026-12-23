@@ -30,3 +30,15 @@ jobs:
         with:
           category: integration
           ignore: brands
+
+  card:
+    name: Card
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save @playwright/test
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --config tests/e2e/playwright.config.js typing

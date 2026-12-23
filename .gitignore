@@ -13,3 +13,6 @@ current-*.png
 dark-*.png
 light-*.png
 limited-*.png
+.coverage
+node_modules/
+test-results/

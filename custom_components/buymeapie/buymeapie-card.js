@@ -1,5 +1,9 @@
 const CARD_VERSION = "2.0.0";
 
+// How long a saved item may take to show up in the entity before we stop
+// showing it optimistically. HA debounces coordinator refreshes by 10 s.
+const PENDING_TIMEOUT = 20000;
+
 // Real Buy Me a Pie category colors from lists.css
 const GROUP_COLORS = {
   0: "#b4bec6", 1: "#524DCF", 2: "#864F9E", 3: "#BA2E38",
@@ -26,9 +30,12 @@ class BuyMeAPieCard extends HTMLElement {
     this._inputValue = "";
     this._categories = {}; // title_lower -> group_id
     this._entityError = null;
+    this._loadSeq = 0;
+    this._appliedSeq = 0;
   }
 
   setConfig(config) {
+    if (config.entity !== this._config.entity) this._items = [];
     this._config = { ...config };
     if (this._hass && this._config.entity) this._loadItems();
   }
@@ -56,22 +63,48 @@ class BuyMeAPieCard extends HTMLElement {
       return;
     }
     this._entityError = null;
+    const seq = ++this._loadSeq;
+    let loaded = [];
     try {
       const result = await this._hass.callService(
         "todo", "get_items", {},
         { entity_id: this._config.entity },
         undefined, true
       );
-      this._items = result?.response?.[this._config.entity]?.items || [];
-    } catch {
-      this._items = [];
-    }
+      loaded = result?.response?.[this._config.entity]?.items || [];
+    } catch { /* show an empty list */ }
+    if (seq < this._appliedSeq) return; // a newer load already finished
+    this._appliedSeq = seq;
+    this._items = this._mergePending(loaded);
     // Fetch categories if not cached yet
     if (Object.keys(this._categories).length === 0) {
       try {
         this._categories = await this._hass.callWS({ type: "buymeapie/categories" }) || {};
       } catch { /* ignore */ }
     }
+    this._render();
+  }
+
+  // Keep optimistic items the server doesn't list yet, so that one finished
+  // save doesn't hide the entries still being saved.
+  _mergePending(loaded) {
+    const claimed = new Set();
+    const pending = this._items.filter((item) => {
+      if (!item._pending) return false;
+      const match = loaded.find((i) =>
+        i.status === "needs_action" && !claimed.has(i.uid) &&
+        // Before the save returns, a same-named item may just be an older one
+        (item._saved || !item._known.has(i.uid)) &&
+        (i.summary || "").toLowerCase() === item.summary.toLowerCase());
+      if (match) claimed.add(match.uid);
+      return !match;
+    });
+    return [...pending, ...loaded];
+  }
+
+  _dropPending(item) {
+    if (!this._items.includes(item)) return;
+    this._items = this._items.filter((i) => i !== item);
     this._render();
   }
 
@@ -83,6 +116,8 @@ class BuyMeAPieCard extends HTMLElement {
         query: query,
         limit: 8,
       });
+      // The input was submitted or changed while we were waiting
+      if (query !== this._currentSegment(this._inputValue)) return;
       this._suggestions = results || [];
       this._showSuggestions = this._suggestions.length > 0;
       this._renderSuggestions();
@@ -164,35 +199,48 @@ class BuyMeAPieCard extends HTMLElement {
     const input = this.querySelector(".bmap-input");
     if (input) input.value = "";
     this._inputValue = "";
+    clearTimeout(this._debounceTimer);
     this._suggestions = [];
     this._showSuggestions = false;
+    this._renderSuggestions();
 
     // Optimistic: add all items to top of UI immediately
     // (coordinator sorts newest first, so new items go at index 0)
-    for (const parsed of items) {
-      this._items.unshift({
-        uid: `_temp_${Date.now()}_${Math.random()}`,
-        summary: parsed.title,
-        description: parsed.amount || undefined,
-        status: "needs_action",
-        _new: true,
-      });
-    }
+    const known = new Set(
+      this._items.filter((i) => i.status === "needs_action").map((i) => i.uid)
+    );
+    const pending = items.map((parsed) => ({
+      uid: `_temp_${Date.now()}_${Math.random()}`,
+      summary: parsed.title,
+      description: parsed.amount || undefined,
+      status: "needs_action",
+      _new: true,
+      _pending: true,
+      _known: known,
+    }));
+    for (const item of pending) this._items.unshift(item);
     this._render();
 
     // Fire all service calls concurrently
-    await Promise.all(items.map(async (parsed) => {
+    await Promise.all(items.map(async (parsed, idx) => {
       const title = await this._canonicalTitle(parsed.title);
       const data = { item: title };
       if (parsed.amount) data.description = parsed.amount;
-      await this._hass.callService(
-        "todo", "add_item", data,
-        { entity_id: this._config.entity }
-      );
+      try {
+        await this._hass.callService(
+          "todo", "add_item", data,
+          { entity_id: this._config.entity }
+        );
+        pending[idx]._saved = true;
+        setTimeout(() => this._dropPending(pending[idx]), PENDING_TIMEOUT);
+      } catch {
+        this._dropPending(pending[idx]); // HA shows the error toast itself
+      }
     }));
   }
 
   async _toggleItem(uid, currentStatus) {
+    if (this._items.find((i) => i.uid === uid)?._pending) return; // no server id yet
     const newStatus = currentStatus === "completed" ? "needs_action" : "completed";
     // Optimistic update: move item to top of array (newest first)
     const idx = this._items.findIndex((i) => i.uid === uid);
@@ -210,6 +258,7 @@ class BuyMeAPieCard extends HTMLElement {
   }
 
   async _deleteItem(uid) {
+    if (this._items.find((i) => i.uid === uid)?._pending) return; // no server id yet
     // Optimistic update: remove item immediately from UI
     this._items = this._items.filter((i) => i.uid !== uid);
     this._render();
@@ -317,29 +366,13 @@ class BuyMeAPieCard extends HTMLElement {
       this.innerHTML = `<ha-card><div style="padding:24px;text-align:center;color:var(--error-color,var(--secondary-text-color))">Entity <code>${safe}</code> is unavailable</div></ha-card>`;
       return;
     }
-    const entity = this._hass?.states[this._config.entity];
-    const name = this._config.title || entity?.attributes?.friendly_name || "Shopping List";
-    const sortBy = this._config.sort_by || "time"; // "time" or "category"
-    const showCategories = this._config.show_categories !== false;
+    // Build the shell once and only refresh its contents afterwards. Replacing
+    // the input would drop the focus, caret and text of an entry being typed.
+    if (!this.querySelector(".bmap-input")) this._renderShell();
+    this._renderContent();
+  }
 
-    // Items arrive pre-sorted by updated_at desc from the coordinator
-    let needsAction = this._items.filter((i) => i.status === "needs_action");
-    let completed = this._items.filter((i) => i.status === "completed");
-
-    if (sortBy === "category") {
-      const catSort = (a, b) => {
-        const ga = this._itemGroupId(a);
-        const gb = this._itemGroupId(b);
-        if (ga !== gb) return ga - gb;
-        return (a.summary || "").localeCompare(b.summary || "");
-      };
-      needsAction.sort(catSort);
-      completed.sort(catSort);
-    }
-
-    const showCompleted = this._config.show_completed !== false;
-    const maxItems = this._config.max_items || 0; // 0 = no limit
-
+  _renderShell() {
     this.innerHTML = `
       <ha-card>
         <style>
@@ -616,8 +649,8 @@ class BuyMeAPieCard extends HTMLElement {
           <span class="bmap-header-icon">
             <svg viewBox="0 0 24 24"><path fill="currentColor" d="M17,18C15.89,18 15,18.89 15,20A2,2 0 0,0 17,22A2,2 0 0,0 19,20C19,18.89 18.1,18 17,18M1,2V4H3L6.6,11.59L5.25,14.04C5.09,14.32 5,14.65 5,15A2,2 0 0,0 7,17H19V15H7.42A0.25,0.25 0 0,1 7.17,14.75C7.17,14.7 7.18,14.66 7.2,14.63L8.1,13H15.55C16.3,13 16.96,12.59 17.3,11.97L20.88,5.5C20.95,5.34 21,5.17 21,5A1,1 0 0,0 20,4H5.21L4.27,2M7,18C5.89,18 5,18.89 5,20A2,2 0 0,0 7,22A2,2 0 0,0 9,20C9,18.89 8.1,18 7,18Z"/></svg>
           </span>
-          <span class="bmap-header-title">${this._esc(name)}</span>
-          <span class="count">${needsAction.length}</span>
+          <span class="bmap-header-title"></span>
+          <span class="count"></span>
         </div>
 
         <div class="bmap-input-row">
@@ -634,20 +667,7 @@ class BuyMeAPieCard extends HTMLElement {
           <div class="bmap-suggestions"></div>
         </div>
 
-        <div class="bmap-items"${maxItems ? ` style="max-height:${maxItems * 49}px"` : ""}>
-          ${needsAction.length === 0 && (!showCompleted || completed.length === 0) ? `
-            <div class="bmap-empty">No items</div>
-          ` : ""}
-
-          ${needsAction.map((item) => this._renderItem(item, false)).join("")}
-
-          ${showCompleted && completed.length > 0 ? `
-            ${needsAction.length > 0 ? '<div class="bmap-divider"></div>' : ""}
-            <div class="bmap-section-label">Completed (${completed.length})</div>
-            ${completed.slice(0, 10).map((item) => this._renderItem(item, true)).join("")}
-            ${completed.length > 10 ? `<div class="bmap-more">${completed.length - 10} more</div>` : ""}
-          ` : ""}
-        </div>
+        <div class="bmap-items"></div>
       </ha-card>
     `;
 
@@ -657,7 +677,8 @@ class BuyMeAPieCard extends HTMLElement {
       input.addEventListener("input", (e) => this._onInput(e));
       input.addEventListener("keydown", (e) => this._onKeyDown(e));
       input.addEventListener("focus", () => {
-        if (this._inputValue.length >= 1) this._fetchSuggestions(this._inputValue);
+        const segment = this._currentSegment(this._inputValue);
+        if (segment.length >= 1) this._fetchSuggestions(segment);
       });
       input.addEventListener("blur", () => {
         setTimeout(() => {
@@ -678,10 +699,15 @@ class BuyMeAPieCard extends HTMLElement {
       });
     }
 
-    // Delegate click on checkboxes only for toggling
+    // Delegate clicks: the delete button removes, only the checkbox toggles
     const itemsContainer = this.querySelector(".bmap-items");
     if (itemsContainer) {
       itemsContainer.addEventListener("click", (e) => {
+        const del = e.target.closest(".bmap-delete");
+        if (del) {
+          this._deleteItem(del.dataset.uid);
+          return;
+        }
         if (!e.target.closest(".bmap-checkbox")) return;
         const item = e.target.closest(".bmap-item");
         if (item && item.dataset.uid) {
@@ -689,13 +715,51 @@ class BuyMeAPieCard extends HTMLElement {
         }
       });
     }
+  }
 
-    this.querySelectorAll(".bmap-delete").forEach((el) => {
-      el.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this._deleteItem(el.dataset.uid);
-      });
-    });
+  _renderContent() {
+    const entity = this._hass?.states[this._config.entity];
+    const name = this._config.title || entity?.attributes?.friendly_name || "Shopping List";
+    const sortBy = this._config.sort_by || "time"; // "time" or "category"
+
+    // Items arrive pre-sorted by updated_at desc from the coordinator
+    let needsAction = this._items.filter((i) => i.status === "needs_action");
+    let completed = this._items.filter((i) => i.status === "completed");
+
+    if (sortBy === "category") {
+      const catSort = (a, b) => {
+        const ga = this._itemGroupId(a);
+        const gb = this._itemGroupId(b);
+        if (ga !== gb) return ga - gb;
+        return (a.summary || "").localeCompare(b.summary || "");
+      };
+      needsAction.sort(catSort);
+      completed.sort(catSort);
+    }
+
+    const showCompleted = this._config.show_completed !== false;
+    const maxItems = this._config.max_items || 0; // 0 = no limit
+
+    this.querySelector(".bmap-header-title").textContent = name;
+    this.querySelector(".bmap-header .count").textContent = needsAction.length;
+    const list = this.querySelector(".bmap-items");
+    list.style.maxHeight = maxItems ? `${maxItems * 49}px` : "";
+    list.innerHTML = `
+          ${needsAction.length === 0 && (!showCompleted || completed.length === 0) ? `
+            <div class="bmap-empty">No items</div>
+          ` : ""}
+
+          ${needsAction.map((item) => this._renderItem(item, false)).join("")}
+
+          ${showCompleted && completed.length > 0 ? `
+            ${needsAction.length > 0 ? '<div class="bmap-divider"></div>' : ""}
+            <div class="bmap-section-label">Completed (${completed.length})</div>
+            ${completed.slice(0, 10).map((item) => this._renderItem(item, true)).join("")}
+            ${completed.length > 10 ? `<div class="bmap-more">${completed.length - 10} more</div>` : ""}
+          ` : ""}
+    `;
+    // Flash new items once, not on every later refresh
+    for (const item of this._items) item._new = false;
   }
 
   _renderItem(item, isCompleted) {

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Card: typing is no longer interrupted when an earlier entry finishes saving. The input keeps its text, focus and caret position while the list refreshes.
+- Card: entries that are still being saved stay in the list when an earlier entry completes, instead of disappearing until the next refresh.
+- Card: an entry that fails to save is removed from the list.
+- Card: suggestions no longer pop up after an entry was submitted.
+
 ## [2.0.0] - 2026-04-16
 
 First release targeting the Home Assistant [Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/) Bronze tier.
